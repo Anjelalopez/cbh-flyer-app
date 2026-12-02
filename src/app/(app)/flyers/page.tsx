@@ -222,6 +222,8 @@ function ScheduleForm({
   const [date, setDate] = useState("");
   const [facebook, setFacebook] = useState(true);
   const [instagram, setInstagram] = useState(true);
+  const [gmb, setGmb] = useState(true);
+  const [tiktok, setTiktok] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const todayStr = new Date().toISOString().slice(0, 10);
@@ -230,7 +232,12 @@ function ScheduleForm({
     e.preventDefault();
     setError(null);
     if (!date) return setError("Pick a date.");
-    const platforms = [facebook && "facebook", instagram && "instagram"].filter(Boolean);
+    const platforms = [
+      facebook && "facebook",
+      instagram && "instagram",
+      gmb && "gmb",
+      tiktok && "tiktok",
+    ].filter(Boolean);
     if (platforms.length === 0) return setError("Pick at least one platform.");
 
     setSaving(true);
@@ -271,6 +278,14 @@ function ScheduleForm({
         <label className="flex items-center gap-1.5">
           <input type="checkbox" checked={instagram} onChange={(e) => setInstagram(e.target.checked)} />
           Instagram
+        </label>
+        <label className="flex items-center gap-1.5">
+          <input type="checkbox" checked={gmb} onChange={(e) => setGmb(e.target.checked)} />
+          Google Business
+        </label>
+        <label className="flex items-center gap-1.5">
+          <input type="checkbox" checked={tiktok} onChange={(e) => setTiktok(e.target.checked)} />
+          TikTok
         </label>
       </div>
       {error && <p className="text-red-600">{error}</p>}

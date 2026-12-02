@@ -9,6 +9,7 @@ const links = [
   { href: "/flyers", label: "Flyers" },
   { href: "/calendar", label: "Calendar" },
   { href: "/settings/canva", label: "Canva connection" },
+  { href: "/settings/social", label: "Social posting" },
 ];
 
 export default function Nav() {

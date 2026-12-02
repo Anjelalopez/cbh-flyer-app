@@ -24,15 +24,19 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   // before the posting day arrives.
   if (body.action === "schedule") {
     const scheduledFor = typeof body.scheduled_for === "string" ? body.scheduled_for.trim() : "";
+    const ALLOWED_PLATFORMS = ["facebook", "instagram", "gmb", "tiktok"];
     const platforms = Array.isArray(body.platforms)
-      ? body.platforms.filter((p: unknown) => p === "facebook" || p === "instagram")
+      ? body.platforms.filter((p: unknown) => ALLOWED_PLATFORMS.includes(p as string))
       : [];
 
     if (!scheduledFor || !/^\d{4}-\d{2}-\d{2}$/.test(scheduledFor)) {
       return NextResponse.json({ error: "A valid date (YYYY-MM-DD) is required." }, { status: 400 });
     }
     if (platforms.length === 0) {
-      return NextResponse.json({ error: "Pick at least one platform (Facebook or Instagram)." }, { status: 400 });
+      return NextResponse.json(
+        { error: "Pick at least one platform (Facebook, Instagram, Google Business Profile, or TikTok)." },
+        { status: 400 }
+      );
     }
 
     const flyer = await queryOne<FlyerRow>("SELECT id, image_path, pdf_path FROM flyers WHERE id = $1", [id]);

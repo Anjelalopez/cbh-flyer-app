@@ -14,7 +14,17 @@ export async function GET(req: NextRequest) {
     return NextResponse.redirect(new URL(`/settings/canva?error=${encodeURIComponent(error)}`, req.url));
   }
   if (!code || !state || !verifier || state !== expectedState) {
-    return NextResponse.redirect(new URL("/settings/canva?error=state_mismatch", req.url));
+    // TEMPORARY diagnostics: show exactly which piece is missing, without
+    // exposing the actual secret values. Remove once the OAuth flow works.
+    const why = new URLSearchParams({
+      hasCode: String(!!code),
+      hasState: String(!!state),
+      hasVerifierCookie: String(!!verifier),
+      hasExpectedStateCookie: String(!!expectedState),
+      stateMatches: String(state === expectedState),
+      allCookieNames: req.cookies.getAll().map((c) => c.name).join(","),
+    });
+    return NextResponse.redirect(new URL(`/settings/canva?error=state_mismatch&${why.toString()}`, req.url));
   }
 
   try {

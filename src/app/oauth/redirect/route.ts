@@ -29,8 +29,12 @@ export async function GET(req: NextRequest) {
 
   try {
     await exchangeCodeForTokens(code, verifier);
-  } catch (e: any) {
-    return NextResponse.redirect(new URL(`/settings/canva?error=${encodeURIComponent(e.message)}`, req.url));
+  } catch (e: unknown) {
+    console.error("Canva OAuth callback failed:", e);
+    const message = e instanceof Error ? e.message : "Unknown error";
+    // Keep the redirect URL short no matter what the error contains.
+    const safeMessage = message.slice(0, 150);
+    return NextResponse.redirect(new URL(`/settings/canva?error=${encodeURIComponent(safeMessage)}`, req.url));
   }
 
   const res = NextResponse.redirect(new URL("/settings/canva?connected=1", req.url));

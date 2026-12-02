@@ -72,7 +72,12 @@ export async function exchangeCodeForTokens(code: string, codeVerifier: string) 
     }),
   });
   if (!res.ok) {
-    throw new Error(`Canva token exchange failed: ${res.status} ${await res.text()}`);
+    const bodyText = await res.text();
+    // Log the full response for debugging, but never let it flow into a
+    // redirect URL -- a verbose error body can blow past URL/header length
+    // limits and crash the whole request instead of showing a clean error.
+    console.error("Canva token exchange failed:", res.status, bodyText);
+    throw new Error(`Canva token exchange failed (${res.status})`);
   }
   const json = await res.json();
   await saveTokens(json);

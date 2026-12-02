@@ -1,8 +1,10 @@
 {
-  "schedules": [
-    {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "schedules": {
+    "run-scheduled-flyers": {
+      "schedule": "0 13 * * *",
       "path": "/api/flyers/run-scheduled",
-      "cron": "0 13 * * *"
+      "requestMethod": "GET"
     }
-  ]
+  }
 }

@@ -2,7 +2,8 @@ import { queryOne, run } from "./db";
 import crypto from "crypto";
 
 const CANVA_API = "https://api.canva.com/rest/v1";
-const CANVA_AUTH = "https://www.canva.com/api/oauth";
+const CANVA_AUTH = "https://www.canva.com/api/oauth"; // used for the user-facing /authorize step only
+const CANVA_TOKEN_URL = "https://api.canva.com/rest/v1/oauth/token"; // token exchange/refresh live on the API host, not www.canva.com
 
 const CLIENT_ID = process.env.CANVA_CLIENT_ID!;
 const CLIENT_SECRET = process.env.CANVA_CLIENT_SECRET!;
@@ -58,7 +59,7 @@ export function buildAuthorizeUrl(state: string, codeChallenge: string): string 
 }
 
 export async function exchangeCodeForTokens(code: string, codeVerifier: string) {
-  const res = await fetch(`${CANVA_AUTH}/token`, {
+  const res = await fetch(CANVA_TOKEN_URL, {
     method: "POST",
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",
@@ -77,8 +78,7 @@ export async function exchangeCodeForTokens(code: string, codeVerifier: string) 
     // redirect URL -- a verbose error body can blow past URL/header length
     // limits and crash the whole request instead of showing a clean error.
     console.error("Canva token exchange failed:", res.status, bodyText);
-    // TEMPORARY: surface a capped snippet of the real reason for debugging.
-    throw new Error(`Canva token exchange failed (${res.status}): ${bodyText.slice(0, 180)}`);
+    throw new Error(`Canva token exchange failed (${res.status})`);
   }
   const json = await res.json();
   await saveTokens(json);
@@ -109,7 +109,7 @@ export async function isConnected(): Promise<boolean> {
 }
 
 async function refreshTokens(refreshToken: string) {
-  const res = await fetch(`${CANVA_AUTH}/token`, {
+  const res = await fetch(CANVA_TOKEN_URL, {
     method: "POST",
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",

@@ -9,7 +9,14 @@
 // All call sites now use async query helpers instead of better-sqlite3's
 // synchronous `db.prepare(...).get()/.all()/.run()` API.
 
-import { Pool, type QueryResultRow } from "pg";
+import { Pool, types, type QueryResultRow } from "pg";
+
+// By default node-postgres parses DATE columns into a JS Date object (at
+// local-timezone midnight), which is easy to get wrong across timezones and
+// doesn't match what the rest of this app expects (a plain "YYYY-MM-DD"
+// string, same as what <input type="date"> uses). Keep DATE columns as the
+// raw string Postgres sends instead.
+types.setTypeParser(1082 /* date */, (value: string) => value);
 
 declare global {
   // eslint-disable-next-line no-var
@@ -143,11 +150,34 @@ CREATE TABLE IF NOT EXISTS flyers (
 );
 `;
 
+// Seeded once, only if the company_events table is empty, so Anjela's own
+// edits (including deleting one of these) are never overwritten on restart.
+const DEFAULT_COMPANY_EVENTS: Array<[string, number, number]> = [
+  ["New Year's Day", 1, 1],
+  ["Valentine's Day", 2, 14],
+  ["Independence Day", 7, 4],
+  ["Veterans Day", 11, 11],
+  ["Christmas Eve", 12, 24],
+  ["Christmas Day", 12, 25],
+  ["New Year's Eve", 12, 31],
+];
+
+async function seedDefaultCompanyEvents(): Promise<void> {
+  const { rows } = await getPool().query<{ c: string }>("SELECT COUNT(*) as c FROM company_events");
+  if (Number(rows[0]?.c ?? 0) > 0) return;
+  for (const [name, month, day] of DEFAULT_COMPANY_EVENTS) {
+    await getPool().query(
+      "INSERT INTO company_events (name, month, day) VALUES ($1, $2, $3)",
+      [name, month, day]
+    );
+  }
+}
+
 function ensureSchema(): Promise<void> {
   if (!global.__cbhSchemaReady) {
     global.__cbhSchemaReady = getPool()
       .query(SCHEMA_SQL)
-      .then(() => undefined);
+      .then(() => seedDefaultCompanyEvents());
   }
   return global.__cbhSchemaReady;
 }

@@ -8,6 +8,9 @@ export default function NewAgentPage() {
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [label, setLabel] = useState("call or text");
+  const [birthday, setBirthday] = useState("");
+  const [hireDate, setHireDate] = useState("");
+  const [bio, setBio] = useState("");
   const [error, setError] = useState("");
 
   async function handleSubmit(e: React.FormEvent) {
@@ -16,7 +19,15 @@ export default function NewAgentPage() {
     const res = await fetch("/api/agents", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, phone, email, label }),
+      body: JSON.stringify({
+        name,
+        phone,
+        email,
+        label,
+        birthday: birthday || null,
+        hire_date: hireDate || null,
+        bio: bio || null,
+      }),
     });
     if (res.ok) {
       const { id } = await res.json();
@@ -42,6 +53,15 @@ export default function NewAgentPage() {
         </Field>
         <Field label="Contact label (shown on flyer)">
           <input value={label} onChange={(e) => setLabel(e.target.value)} className="input" />
+        </Field>
+        <Field label="Birthday (for birthday flyers)">
+          <input type="date" value={birthday} onChange={(e) => setBirthday(e.target.value)} className="input" />
+        </Field>
+        <Field label="Hire date (for anniversary flyers)">
+          <input type="date" value={hireDate} onChange={(e) => setHireDate(e.target.value)} className="input" />
+        </Field>
+        <Field label="Short bio (for agent spotlight flyers)">
+          <textarea value={bio} onChange={(e) => setBio(e.target.value)} className="input" rows={3} />
         </Field>
         {error && <p className="text-sm text-red-600">{error}</p>}
         <button type="submit" className="bg-[#012169] text-white rounded-md px-4 py-2 text-sm font-semibold">

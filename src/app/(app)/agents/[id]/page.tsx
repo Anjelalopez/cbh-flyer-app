@@ -9,6 +9,14 @@ interface Agent {
   email: string | null;
   label: string | null;
   headshot_path: string | null;
+  birthday: string | null;
+  hire_date: string | null;
+  bio: string | null;
+}
+
+/** Postgres DATE columns round-trip as full ISO timestamps; <input type="date"> wants just YYYY-MM-DD. */
+function toDateInputValue(value: string | null): string {
+  return value ? value.slice(0, 10) : "";
 }
 
 export default function EditAgentPage() {
@@ -106,6 +114,30 @@ export default function EditAgentPage() {
             className="input"
             value={agent.label ?? ""}
             onChange={(e) => setAgent({ ...agent, label: e.target.value })}
+          />
+        </Field>
+        <Field label="Birthday (for birthday flyers)">
+          <input
+            type="date"
+            className="input"
+            value={toDateInputValue(agent.birthday)}
+            onChange={(e) => setAgent({ ...agent, birthday: e.target.value || null })}
+          />
+        </Field>
+        <Field label="Hire date (for anniversary flyers)">
+          <input
+            type="date"
+            className="input"
+            value={toDateInputValue(agent.hire_date)}
+            onChange={(e) => setAgent({ ...agent, hire_date: e.target.value || null })}
+          />
+        </Field>
+        <Field label="Short bio (for agent spotlight flyers)">
+          <textarea
+            className="input"
+            rows={3}
+            value={agent.bio ?? ""}
+            onChange={(e) => setAgent({ ...agent, bio: e.target.value || null })}
           />
         </Field>
 

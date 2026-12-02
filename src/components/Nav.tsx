@@ -7,6 +7,7 @@ const links = [
   { href: "/listings", label: "Listings" },
   { href: "/agents", label: "Agents" },
   { href: "/flyers", label: "Flyers" },
+  { href: "/calendar", label: "Calendar" },
   { href: "/settings/canva", label: "Canva connection" },
 ];
 

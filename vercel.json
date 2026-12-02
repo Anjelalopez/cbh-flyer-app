@@ -1,0 +1,8 @@
+{
+  "schedules": [
+    {
+      "path": "/api/flyers/run-scheduled",
+      "cron": "0 13 * * *"
+    }
+  ]
+}

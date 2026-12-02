@@ -9,7 +9,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const { name, month, day } = await req.json();
+  const { name, month, day, canva_template_url } = await req.json();
   if (!name || !month || !day) {
     return NextResponse.json({ error: "Name, month, and day are required." }, { status: 400 });
   }
@@ -17,8 +17,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Invalid month or day." }, { status: 400 });
   }
   const row = await runReturning<{ id: number }>(
-    "INSERT INTO company_events (name, month, day) VALUES ($1, $2, $3) RETURNING id",
-    [name, month, day]
+    `INSERT INTO company_events (name, month, day, canva_template_url, canva_template_updated_at)
+     VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+    [name, month, day, canva_template_url || null, canva_template_url ? new Date() : null]
   );
   return NextResponse.json({ id: row?.id });
 }

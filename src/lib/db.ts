@@ -130,6 +130,14 @@ CREATE TABLE IF NOT EXISTS company_events (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Optional link to a pre-made Canva template (e.g. a Coldwell Banker
+-- corporate holiday post from CBdesk) to use for this date once the
+-- automation is built out. Left blank until that's set up. These change
+-- every year (CB puts out a new design each season), so we track when the
+-- link was last updated to flag ones that are probably stale.
+ALTER TABLE company_events ADD COLUMN IF NOT EXISTS canva_template_url TEXT;
+ALTER TABLE company_events ADD COLUMN IF NOT EXISTS canva_template_updated_at TIMESTAMPTZ;
+
 -- A unified library for every flyer in the system, whether it was generated
 -- through a Canva template or uploaded by hand. Every flyer -- auto-generated
 -- or manually uploaded -- goes through this table so there is one place to
@@ -148,6 +156,16 @@ CREATE TABLE IF NOT EXISTS flyers (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   approved_at TIMESTAMPTZ
 );
+
+-- Scheduling / auto-post: lets ANY flyer in the library (generated or
+-- uploaded, any flyer_type) be approved ahead of time and posted
+-- automatically on a future date, instead of being shared by hand.
+-- Not holiday-specific -- a listing flyer, a birthday flyer, a company promo,
+-- anything here can be scheduled this way.
+ALTER TABLE flyers ADD COLUMN IF NOT EXISTS scheduled_for DATE;
+ALTER TABLE flyers ADD COLUMN IF NOT EXISTS auto_post_platforms TEXT[]; -- e.g. {facebook,instagram}
+ALTER TABLE flyers ADD COLUMN IF NOT EXISTS posted_at TIMESTAMPTZ;
+ALTER TABLE flyers ADD COLUMN IF NOT EXISTS post_result TEXT; -- success note or error message from the last post attempt
 `;
 
 // Seeded once, only if the company_events table is empty, so Anjela's own

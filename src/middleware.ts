@@ -12,6 +12,9 @@ export async function middleware(req: NextRequest) {
     PUBLIC_PATHS.some((p) => pathname.startsWith(p)) ||
     pathname.startsWith("/api/setup") ||
     pathname.startsWith("/api/login") ||
+    // Hit by Vercel's daily Schedule, not a logged-in browser -- it checks
+    // its own CRON_SECRET instead of a session cookie (see the route).
+    pathname.startsWith("/api/flyers/run-scheduled") ||
     pathname.startsWith("/_next") ||
     pathname.startsWith("/favicon")
   ) {

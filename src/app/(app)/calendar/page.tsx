@@ -19,6 +19,15 @@ interface CompanyEvent {
   month: number;
   day: number;
   active: boolean;
+  canva_template_url: string | null;
+  canva_template_updated_at: string | null;
+}
+
+/** Flags a template link as probably stale once it's over ~10 months old (CB's designs refresh yearly). */
+function isLikelyStale(updatedAt: string | null): boolean {
+  if (!updatedAt) return false;
+  const ageDays = (Date.now() - new Date(updatedAt).getTime()) / (1000 * 60 * 60 * 24);
+  return ageDays > 300;
 }
 
 const KIND_STYLES: Record<string, string> = {
@@ -148,24 +157,31 @@ function ManageCompanyEvents({ events, onChange }: { events: CompanyEvent[]; onC
     onChange();
   }
 
+  async function saveTemplateLink(id: number, url: string) {
+    await fetch(`/api/company-events/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ canva_template_url: url }),
+    });
+    onChange();
+  }
+
   return (
     <div className="bg-white rounded-xl shadow p-5 mb-6">
-      <h2 className="font-semibold text-[#012169] mb-3">Company dates</h2>
+      <h2 className="font-semibold text-[#012169] mb-1">Company dates</h2>
+      <p className="text-xs text-gray-500 mb-3">
+        Optionally link a Canva template to any date (e.g. a Coldwell Banker corporate holiday post from CBdesk) —
+        it'll be ready to use once the automatic flyer system is built.
+      </p>
       <div className="divide-y mb-4">
         {events.map((ev) => (
-          <div key={ev.id} className="flex items-center justify-between py-2 text-sm">
-            <span className={ev.active ? "" : "text-gray-400 line-through"}>
-              {ev.name} — {MONTH_NAMES[ev.month - 1]} {ev.day}
-            </span>
-            <div className="flex gap-3">
-              <button onClick={() => toggle(ev.id, ev.active)} className="text-xs text-[#012169] underline">
-                {ev.active ? "Disable" : "Enable"}
-              </button>
-              <button onClick={() => remove(ev.id)} className="text-xs text-red-600 underline">
-                Delete
-              </button>
-            </div>
-          </div>
+          <CompanyEventRow
+            key={ev.id}
+            event={ev}
+            onToggle={() => toggle(ev.id, ev.active)}
+            onDelete={() => remove(ev.id)}
+            onSaveTemplateLink={(url) => saveTemplateLink(ev.id, url)}
+          />
         ))}
       </div>
       <form onSubmit={add} className="flex flex-wrap items-end gap-2">
@@ -191,6 +207,84 @@ function ManageCompanyEvents({ events, onChange }: { events: CompanyEvent[]; onC
           Add date
         </button>
       </form>
+    </div>
+  );
+}
+
+function CompanyEventRow({
+  event,
+  onToggle,
+  onDelete,
+  onSaveTemplateLink,
+}: {
+  event: CompanyEvent;
+  onToggle: () => void;
+  onDelete: () => void;
+  onSaveTemplateLink: (url: string) => void;
+}) {
+  const [editingLink, setEditingLink] = useState(false);
+  const [linkValue, setLinkValue] = useState(event.canva_template_url ?? "");
+  const stale = isLikelyStale(event.canva_template_updated_at);
+
+  function save() {
+    onSaveTemplateLink(linkValue.trim());
+    setEditingLink(false);
+  }
+
+  return (
+    <div className="py-2 text-sm">
+      <div className="flex items-center justify-between">
+        <span className={event.active ? "" : "text-gray-400 line-through"}>
+          {event.name} — {MONTH_NAMES[event.month - 1]} {event.day}
+        </span>
+        <div className="flex gap-3">
+          <button onClick={onToggle} className="text-xs text-[#012169] underline">
+            {event.active ? "Disable" : "Enable"}
+          </button>
+          <button onClick={onDelete} className="text-xs text-red-600 underline">
+            Delete
+          </button>
+        </div>
+      </div>
+
+      <div className="mt-1 flex items-center gap-2 text-xs">
+        {editingLink ? (
+          <>
+            <input
+              autoFocus
+              className="input flex-1 py-1"
+              placeholder="Paste the Canva template link"
+              value={linkValue}
+              onChange={(e) => setLinkValue(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && save()}
+            />
+            <button onClick={save} className="text-[#012169] font-semibold">
+              Save
+            </button>
+            <button onClick={() => setEditingLink(false)} className="text-gray-400">
+              Cancel
+            </button>
+          </>
+        ) : event.canva_template_url ? (
+          <>
+            <a href={event.canva_template_url} target="_blank" rel="noreferrer" className="text-[#012169] underline truncate max-w-xs">
+              Canva template linked
+            </a>
+            {stale && (
+              <span className="text-amber-700 bg-amber-50 rounded px-1.5 py-0.5">
+                Probably last year's — check for {new Date().getFullYear()}'s version
+              </span>
+            )}
+            <button onClick={() => setEditingLink(true)} className="text-gray-500 underline">
+              Update link
+            </button>
+          </>
+        ) : (
+          <button onClick={() => setEditingLink(true)} className="text-gray-400 underline">
+            + Link a Canva template
+          </button>
+        )}
+      </div>
     </div>
   );
 }

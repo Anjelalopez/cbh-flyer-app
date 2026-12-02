@@ -1,0 +1,30 @@
+import { NextRequest, NextResponse } from "next/server";
+import { exchangeCodeForTokens } from "@/lib/canva";
+
+export async function GET(req: NextRequest) {
+  const url = new URL(req.url);
+  const code = url.searchParams.get("code");
+  const state = url.searchParams.get("state");
+  const error = url.searchParams.get("error");
+
+  const expectedState = req.cookies.get("canva_oauth_state")?.value;
+  const verifier = req.cookies.get("canva_pkce_verifier")?.value;
+
+  if (error) {
+    return NextResponse.redirect(new URL(`/settings/canva?error=${encodeURIComponent(error)}`, req.url));
+  }
+  if (!code || !state || !verifier || state !== expectedState) {
+    return NextResponse.redirect(new URL("/settings/canva?error=state_mismatch", req.url));
+  }
+
+  try {
+    await exchangeCodeForTokens(code, verifier);
+  } catch (e: any) {
+    return NextResponse.redirect(new URL(`/settings/canva?error=${encodeURIComponent(e.message)}`, req.url));
+  }
+
+  const res = NextResponse.redirect(new URL("/settings/canva?connected=1", req.url));
+  res.cookies.delete("canva_oauth_state");
+  res.cookies.delete("canva_pkce_verifier");
+  return res;
+}

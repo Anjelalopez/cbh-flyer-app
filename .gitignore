@@ -39,3 +39,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# app data (contains listing/agent data, uploaded photos, local sqlite db)
+/data/*.db
+/public/uploads/**/*
+!/public/uploads/.gitkeep

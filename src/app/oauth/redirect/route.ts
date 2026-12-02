@@ -17,12 +17,12 @@ export async function GET(req: NextRequest) {
     // TEMPORARY diagnostics: show exactly which piece is missing, without
     // exposing the actual secret values. Remove once the OAuth flow works.
     const why = new URLSearchParams({
-      hasCode: String(!!code),
-      hasState: String(!!state),
-      hasVerifierCookie: String(!!verifier),
-      hasExpectedStateCookie: String(!!expectedState),
-      stateMatches: String(state === expectedState),
-      allCookieNames: req.cookies.getAll().map((c) => c.name).join(","),
+      aLen: String(code?.length ?? 0),
+      bLen: String(state?.length ?? 0),
+      cLen: String(verifier?.length ?? 0),
+      dLen: String(expectedState?.length ?? 0),
+      match: String(state === expectedState),
+      names: req.cookies.getAll().map((c) => c.name).join("+"),
     });
     return NextResponse.redirect(new URL(`/settings/canva?error=state_mismatch&${why.toString()}`, req.url));
   }

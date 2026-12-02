@@ -24,7 +24,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   // before the posting day arrives.
   if (body.action === "schedule") {
     const scheduledFor = typeof body.scheduled_for === "string" ? body.scheduled_for.trim() : "";
-    const ALLOWED_PLATFORMS = ["facebook", "instagram", "gmb", "tiktok"];
+    const ALLOWED_PLATFORMS = ["facebook", "instagram", "gmb", "tiktok", "linkedin", "snapchat"];
     const platforms = Array.isArray(body.platforms)
       ? body.platforms.filter((p: unknown) => ALLOWED_PLATFORMS.includes(p as string))
       : [];
@@ -34,7 +34,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
     if (platforms.length === 0) {
       return NextResponse.json(
-        { error: "Pick at least one platform (Facebook, Instagram, Google Business Profile, or TikTok)." },
+        {
+          error:
+            "Pick at least one platform (Facebook, Instagram, Google Business Profile, TikTok, LinkedIn, or Snapchat).",
+        },
         { status: 400 }
       );
     }

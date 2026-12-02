@@ -6,9 +6,10 @@ const PLATFORM_LABELS: Record<string, string> = {
   instagram: "Instagram",
   gmb: "Google Business Profile",
   tiktok: "TikTok",
+  linkedin: "LinkedIn",
+  snapchat: "Snapchat",
   youtube: "YouTube",
   twitter: "X",
-  linkedin: "LinkedIn",
   pinterest: "Pinterest",
 };
 
@@ -32,15 +33,15 @@ export default function SocialSettingsPage() {
       .then(setStatus);
   }, []);
 
-  const wanted = ["facebook", "instagram", "gmb", "tiktok"];
+  const wanted = ["facebook", "instagram", "gmb", "tiktok", "linkedin", "snapchat"];
   const linkedPlatforms = status?.accounts.map((a) => a.platform) ?? [];
 
   return (
     <div className="max-w-xl">
       <h1 className="text-2xl font-bold text-[#012169] mb-2">Social posting</h1>
       <p className="text-sm text-gray-600 mb-6">
-        This is what auto-posts your approved flyers to Facebook, Instagram, Google Business Profile, and TikTok,
-        through Ayrshare.
+        This is what auto-posts your approved flyers to Facebook, Instagram, Google Business Profile, TikTok,
+        LinkedIn, and Snapchat, through Ayrshare.
       </p>
 
       <div className="bg-white rounded-xl shadow p-6">

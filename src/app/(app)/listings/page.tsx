@@ -1,5 +1,5 @@
 import Link from "next/link";
-import db from "@/lib/db";
+import { queryAll } from "@/lib/db";
 
 interface Listing {
   id: number;
@@ -10,14 +10,12 @@ interface Listing {
   last_generated_at: string | null;
 }
 
-export default function ListingsPage() {
-  const listings = db
-    .prepare(
-      `SELECT listings.*, agents.name as agent_name FROM listings
-       LEFT JOIN agents ON agents.id = listings.agent_id
-       ORDER BY listings.updated_at DESC`
-    )
-    .all() as Listing[];
+export default async function ListingsPage() {
+  const listings = await queryAll<Listing>(
+    `SELECT listings.*, agents.name as agent_name FROM listings
+     LEFT JOIN agents ON agents.id = listings.agent_id
+     ORDER BY listings.updated_at DESC`
+  );
 
   return (
     <div>

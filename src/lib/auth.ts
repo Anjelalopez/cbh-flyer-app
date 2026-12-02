@@ -1,4 +1,4 @@
-import db from "./db";
+import { queryOne, run } from "./db";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { cookies } from "next/headers";
@@ -14,23 +14,24 @@ export interface AdminRow {
   created_at: string;
 }
 
-export function getAdmin(): AdminRow | undefined {
-  return db.prepare("SELECT * FROM admin WHERE id = 1").get() as AdminRow | undefined;
+export async function getAdmin(): Promise<AdminRow | undefined> {
+  return queryOne<AdminRow>("SELECT * FROM admin WHERE id = 1");
 }
 
-export function hasAdmin(): boolean {
-  return !!getAdmin();
+export async function hasAdmin(): Promise<boolean> {
+  return !!(await getAdmin());
 }
 
-export function createAdmin(email: string, password: string) {
+export async function createAdmin(email: string, password: string) {
   const hash = bcrypt.hashSync(password, 10);
-  db.prepare(
-    "INSERT INTO admin (id, email, password_hash) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET email=excluded.email, password_hash=excluded.password_hash"
-  ).run(email, hash);
+  await run(
+    "INSERT INTO admin (id, email, password_hash) VALUES (1, $1, $2) ON CONFLICT (id) DO UPDATE SET email = excluded.email, password_hash = excluded.password_hash",
+    [email, hash]
+  );
 }
 
-export function verifyPassword(email: string, password: string): boolean {
-  const admin = getAdmin();
+export async function verifyPassword(email: string, password: string): Promise<boolean> {
+  const admin = await getAdmin();
   if (!admin) return false;
   if (admin.email.toLowerCase() !== email.toLowerCase()) return false;
   return bcrypt.compareSync(password, admin.password_hash);

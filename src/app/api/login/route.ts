@@ -6,7 +6,7 @@ export async function POST(req: NextRequest) {
   if (!email || !password) {
     return NextResponse.json({ error: "Email and password are required." }, { status: 400 });
   }
-  if (!verifyPassword(email, password)) {
+  if (!(await verifyPassword(email, password))) {
     return NextResponse.json({ error: "Incorrect email or password." }, { status: 401 });
   }
   await setSessionCookie();

@@ -1,11 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import db from "@/lib/db";
-import fs from "fs/promises";
-import path from "path";
+import { queryOne, run } from "@/lib/db";
+import { getFile, putFile } from "@/lib/storage";
 import { PHOTO_SLOTS, PhotoFieldKey } from "@/lib/template";
 import { cropAndResize } from "@/lib/crop";
-
-const PUBLIC_UPLOADS = path.join(process.cwd(), "public", "uploads", "listings");
 
 interface PhotoRow {
   original_path: string;
@@ -24,36 +21,36 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     return NextResponse.json({ error: "x, y, width, height (numbers) are required." }, { status: 400 });
   }
 
-  const row = db
-    .prepare("SELECT original_path FROM listing_photos WHERE listing_id = ? AND slot = ?")
-    .get(id, slotKey) as PhotoRow | undefined;
+  const row = await queryOne<PhotoRow>(
+    "SELECT original_path FROM listing_photos WHERE listing_id = $1 AND slot = $2",
+    [id, slotKey]
+  );
   if (!row) return NextResponse.json({ error: "Photo not found for this listing/slot." }, { status: 404 });
 
-  const originalAbsPath = path.join(process.cwd(), "public", row.original_path.replace(/^\//, ""));
-  const buffer = await fs.readFile(originalAbsPath);
+  const buffer = await getFile(row.original_path);
 
   const slotDef = PHOTO_SLOTS[slotKey];
   const outW = Math.round(slotDef.boxWidth * 2);
   const outH = Math.round(slotDef.boxHeight * 2);
 
   const croppedBuffer = await cropAndResize(buffer, { x, y, width, height }, outW, outH);
-  const croppedRelPath = `/uploads/listings/${id}/${slotKey}-cropped.jpg`;
-  await fs.mkdir(path.join(PUBLIC_UPLOADS, id), { recursive: true });
-  await fs.writeFile(path.join(PUBLIC_UPLOADS, id, `${slotKey}-cropped.jpg`), croppedBuffer);
+  const croppedRef = await putFile(`listings/${id}/${slotKey}-cropped.jpg`, croppedBuffer, "image/jpeg");
 
-  db.prepare(
-    `UPDATE listing_photos SET crop_x=?, crop_y=?, crop_width=?, crop_height=?, auto_cropped=0, canva_asset_id=NULL
-     WHERE listing_id=? AND slot=?`
-  ).run(x, y, width, height, id, slotKey);
+  await run(
+    `UPDATE listing_photos SET crop_x=$1, crop_y=$2, crop_width=$3, crop_height=$4, auto_cropped=0, canva_asset_id=NULL
+     WHERE listing_id=$5 AND slot=$6`,
+    [x, y, width, height, id, slotKey]
+  );
 
+  const cacheBusted = croppedRef.includes("?") ? `${croppedRef}&t=${Date.now()}` : `${croppedRef}?t=${Date.now()}`;
   return NextResponse.json({
     slot: slotKey,
-    croppedUrl: croppedRelPath + `?t=${Date.now()}`,
+    croppedUrl: cacheBusted,
   });
 }
 
 export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ id: string; slot: string }> }) {
   const { id, slot } = await params;
-  db.prepare("DELETE FROM listing_photos WHERE listing_id = ? AND slot = ?").run(id, slot);
+  await run("DELETE FROM listing_photos WHERE listing_id = $1 AND slot = $2", [id, slot]);
   return NextResponse.json({ ok: true });
 }

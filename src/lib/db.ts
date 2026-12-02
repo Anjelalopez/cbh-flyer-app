@@ -1,45 +1,76 @@
-import Database from "better-sqlite3";
-import path from "path";
-import fs from "fs";
+// Postgres-backed data layer (replaces the original better-sqlite3 version).
+//
+// Why: Vercel Functions run on ephemeral, often read-only filesystems, so a
+// local SQLite file can't persist between requests (or even within the same
+// request on some routes). This module uses `pg` against Vercel's standard
+// `DATABASE_URL` env var (populated automatically once a Postgres
+// integration, e.g. Neon, is added to the Vercel project).
+//
+// All call sites now use async query helpers instead of better-sqlite3's
+// synchronous `db.prepare(...).get()/.all()/.run()` API.
 
-const dataDir = path.join(process.cwd(), "data");
-if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
+import { Pool, type QueryResultRow } from "pg";
 
-const dbPath = path.join(dataDir, "app.db");
-const db = new Database(dbPath);
-db.pragma("journal_mode = WAL");
+declare global {
+  // eslint-disable-next-line no-var
+  var __cbhPgPool: Pool | undefined;
+  // eslint-disable-next-line no-var
+  var __cbhSchemaReady: Promise<void> | undefined;
+}
 
-db.exec(`
+function getPool(): Pool {
+  if (!global.__cbhPgPool) {
+    const connectionString = process.env.DATABASE_URL;
+    if (!connectionString) {
+      throw new Error(
+        "DATABASE_URL is not set. Add a Postgres integration (e.g. Neon) to this Vercel project, " +
+          "or set DATABASE_URL in .env.local for local development."
+      );
+    }
+    global.__cbhPgPool = new Pool({
+      connectionString,
+      // Most hosted Postgres providers (Neon, Supabase, etc.) require SSL.
+      // `sslmode=require` in the connection string already handles this for
+      // Neon, but we set it defensively in case a different provider is used.
+      ssl: connectionString.includes("sslmode=disable")
+        ? false
+        : { rejectUnauthorized: false },
+    });
+  }
+  return global.__cbhPgPool;
+}
+
+const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS admin (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   email TEXT NOT NULL,
   password_hash TEXT NOT NULL,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS canva_tokens (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   access_token TEXT NOT NULL,
   refresh_token TEXT NOT NULL,
-  expires_at INTEGER NOT NULL,
+  expires_at BIGINT NOT NULL,
   scope TEXT,
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS agents (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id SERIAL PRIMARY KEY,
   name TEXT NOT NULL,
   phone TEXT,
   email TEXT,
   label TEXT DEFAULT 'call or text',
   headshot_path TEXT,
   headshot_asset_id TEXT,
-  created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS listings (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id SERIAL PRIMARY KEY,
   agent_id INTEGER REFERENCES agents(id),
   address TEXT NOT NULL,
   new_price TEXT,
@@ -54,13 +85,13 @@ CREATE TABLE IF NOT EXISTS listings (
   language TEXT DEFAULT 'bilingual',
   canva_design_id TEXT,
   canva_export_url TEXT,
-  last_generated_at TEXT,
-  created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  last_generated_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS listing_photos (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  id SERIAL PRIMARY KEY,
   listing_id INTEGER NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
   slot TEXT NOT NULL, -- main_photo | small_photo_1 | small_photo_2 | small_photo_3
   original_path TEXT NOT NULL,
@@ -68,10 +99,59 @@ CREATE TABLE IF NOT EXISTS listing_photos (
   crop_x REAL, crop_y REAL, crop_width REAL, crop_height REAL, -- crop box in ORIGINAL image pixels
   auto_cropped INTEGER DEFAULT 1, -- 1 = system auto-crop accepted, 0 = user manually adjusted
   canva_asset_id TEXT,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_listing_photo_slot ON listing_photos(listing_id, slot);
-`);
+`;
 
-export default db;
+function ensureSchema(): Promise<void> {
+  if (!global.__cbhSchemaReady) {
+    global.__cbhSchemaReady = getPool()
+      .query(SCHEMA_SQL)
+      .then(() => undefined);
+  }
+  return global.__cbhSchemaReady;
+}
+
+/** Run a query, returning all rows. */
+export async function queryAll<T extends QueryResultRow = QueryResultRow>(
+  text: string,
+  params: unknown[] = []
+): Promise<T[]> {
+  await ensureSchema();
+  const result = await getPool().query<T>(text, params);
+  return result.rows;
+}
+
+/** Run a query, returning the first row (or undefined). */
+export async function queryOne<T extends QueryResultRow = QueryResultRow>(
+  text: string,
+  params: unknown[] = []
+): Promise<T | undefined> {
+  const rows = await queryAll<T>(text, params);
+  return rows[0];
+}
+
+/** Run a query for its side effects (INSERT/UPDATE/DELETE). Returns rowCount. */
+export async function run(
+  text: string,
+  params: unknown[] = []
+): Promise<number> {
+  await ensureSchema();
+  const result = await getPool().query(text, params);
+  return result.rowCount ?? 0;
+}
+
+/**
+ * Run an INSERT/UPDATE and return the affected row via RETURNING *.
+ * Postgres equivalent of better-sqlite3's `lastInsertRowid` pattern.
+ */
+export async function runReturning<T extends QueryResultRow = QueryResultRow>(
+  text: string,
+  params: unknown[] = []
+): Promise<T | undefined> {
+  await ensureSchema();
+  const result = await getPool().query<T>(text, params);
+  return result.rows[0];
+}

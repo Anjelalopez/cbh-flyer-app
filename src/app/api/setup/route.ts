@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdmin, hasAdmin, setSessionCookie } from "@/lib/auth";
 
 export async function POST(req: NextRequest) {
-  if (hasAdmin()) {
+  if (await hasAdmin()) {
     return NextResponse.json({ error: "Admin account already exists." }, { status: 400 });
   }
   const { email, password } = await req.json();
@@ -12,7 +12,7 @@ export async function POST(req: NextRequest) {
       { status: 400 }
     );
   }
-  createAdmin(email, password);
+  await createAdmin(email, password);
   await setSessionCookie();
   return NextResponse.json({ ok: true });
 }

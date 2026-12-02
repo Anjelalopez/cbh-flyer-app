@@ -1,11 +1,11 @@
 import Link from "next/link";
-import db from "@/lib/db";
+import { queryOne } from "@/lib/db";
 import { isConnected } from "@/lib/canva";
 
-export default function DashboardPage() {
-  const agentCount = (db.prepare("SELECT COUNT(*) as c FROM agents").get() as any).c;
-  const listingCount = (db.prepare("SELECT COUNT(*) as c FROM listings").get() as any).c;
-  const connected = isConnected();
+export default async function DashboardPage() {
+  const agentCount = Number((await queryOne<{ c: string }>("SELECT COUNT(*) as c FROM agents"))?.c ?? 0);
+  const listingCount = Number((await queryOne<{ c: string }>("SELECT COUNT(*) as c FROM listings"))?.c ?? 0);
+  const connected = await isConnected();
 
   return (
     <div>

@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import db from "@/lib/db";
-import fs from "fs/promises";
-import path from "path";
+import { queryAll, queryOne, run } from "@/lib/db";
 import QRCode from "qrcode";
 import { uploadAsset, autofillDesign, exportDesignAsImage, AutofillData, isConnected } from "@/lib/canva";
+import { getFile, putFile } from "@/lib/storage";
 
 interface ListingRow {
   id: number;
@@ -33,25 +32,20 @@ interface PhotoRow {
   canva_asset_id: string | null;
 }
 
-async function readPublicFile(relPath: string): Promise<Buffer> {
-  const abs = path.join(process.cwd(), "public", relPath.replace(/^\//, ""));
-  return fs.readFile(abs);
-}
-
 export async function POST(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
 
-  if (!isConnected()) {
+  if (!(await isConnected())) {
     return NextResponse.json(
       { error: "Canva isn't connected yet. Go to Settings > Canva connection first." },
       { status: 400 }
     );
   }
 
-  const listing = db.prepare("SELECT * FROM listings WHERE id = ?").get(id) as ListingRow | undefined;
+  const listing = await queryOne<ListingRow>("SELECT * FROM listings WHERE id = $1", [id]);
   if (!listing) return NextResponse.json({ error: "Listing not found." }, { status: 404 });
 
-  const photos = db.prepare("SELECT * FROM listing_photos WHERE listing_id = ?").all(id) as PhotoRow[];
+  const photos = await queryAll<PhotoRow>("SELECT * FROM listing_photos WHERE listing_id = $1", [id]);
   const photoBySlot = Object.fromEntries(photos.map((p) => [p.slot, p]));
 
   if (!photoBySlot["main_photo"]) {
@@ -59,25 +53,25 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
   }
 
   const agent = listing.agent_id
-    ? (db.prepare("SELECT * FROM agents WHERE id = ?").get(listing.agent_id) as AgentRow | undefined)
+    ? await queryOne<AgentRow>("SELECT * FROM agents WHERE id = $1", [listing.agent_id])
     : undefined;
 
   // Upload every photo that doesn't already have a Canva asset for its current crop.
   for (const slot of ["main_photo", "small_photo_1", "small_photo_2", "small_photo_3"] as const) {
     const photo = photoBySlot[slot];
     if (photo && !photo.canva_asset_id) {
-      const buffer = await readPublicFile(photo.cropped_path);
+      const buffer = await getFile(photo.cropped_path);
       const assetId = await uploadAsset(buffer, `${slot}-${id}.jpg`);
-      db.prepare("UPDATE listing_photos SET canva_asset_id=? WHERE listing_id=? AND slot=?").run(assetId, id, slot);
+      await run("UPDATE listing_photos SET canva_asset_id=$1 WHERE listing_id=$2 AND slot=$3", [assetId, id, slot]);
       photo.canva_asset_id = assetId;
     }
   }
 
   let agentHeadshotAssetId = agent?.headshot_asset_id ?? null;
   if (agent && agent.headshot_path && !agentHeadshotAssetId) {
-    const buffer = await readPublicFile(agent.headshot_path);
+    const buffer = await getFile(agent.headshot_path);
     agentHeadshotAssetId = await uploadAsset(buffer, `headshot-${agent.id}.jpg`);
-    db.prepare("UPDATE agents SET headshot_asset_id=? WHERE id=?").run(agentHeadshotAssetId, agent.id);
+    await run("UPDATE agents SET headshot_asset_id=$1 WHERE id=$2", [agentHeadshotAssetId, agent.id]);
   }
 
   // QR code: until the brokerage website's per-listing property pages exist,
@@ -120,17 +114,16 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
   // Download the export so we have a permanent copy (Canva's export URLs expire).
   const imgRes = await fetch(exportUrl);
   const imgBuffer = Buffer.from(await imgRes.arrayBuffer());
-  const flyerDir = path.join(process.cwd(), "public", "uploads", "listings", id);
-  await fs.mkdir(flyerDir, { recursive: true });
-  await fs.writeFile(path.join(flyerDir, "flyer.png"), imgBuffer);
-  const flyerRelPath = `/uploads/listings/${id}/flyer.png`;
+  const flyerRef = await putFile(`listings/${id}/flyer.png`, imgBuffer, "image/png");
 
-  db.prepare(
-    "UPDATE listings SET canva_design_id=?, canva_export_url=?, last_generated_at=datetime('now') WHERE id=?"
-  ).run(design.id, flyerRelPath, id);
+  await run(
+    "UPDATE listings SET canva_design_id=$1, canva_export_url=$2, last_generated_at=NOW() WHERE id=$3",
+    [design.id, flyerRef, id]
+  );
 
+  const cacheBusted = flyerRef.includes("?") ? `${flyerRef}&t=${Date.now()}` : `${flyerRef}?t=${Date.now()}`;
   return NextResponse.json({
     designId: design.id,
-    flyerUrl: flyerRelPath + `?t=${Date.now()}`,
+    flyerUrl: cacheBusted,
   });
 }

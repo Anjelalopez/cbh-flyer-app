@@ -1,4 +1,4 @@
-import db from "./db";
+import { queryOne, run } from "./db";
 import crypto from "crypto";
 
 const CANVA_API = "https://api.canva.com/rest/v1";
@@ -75,30 +75,31 @@ export async function exchangeCodeForTokens(code: string, codeVerifier: string) 
     throw new Error(`Canva token exchange failed: ${res.status} ${await res.text()}`);
   }
   const json = await res.json();
-  saveTokens(json);
+  await saveTokens(json);
   return json;
 }
 
-function saveTokens(json: any) {
+async function saveTokens(json: any) {
   const expiresAt = Date.now() + json.expires_in * 1000;
-  db.prepare(
+  await run(
     `INSERT INTO canva_tokens (id, access_token, refresh_token, expires_at, scope, updated_at)
-     VALUES (1, ?, ?, ?, ?, datetime('now'))
-     ON CONFLICT(id) DO UPDATE SET
-       access_token=excluded.access_token,
-       refresh_token=excluded.refresh_token,
-       expires_at=excluded.expires_at,
-       scope=excluded.scope,
-       updated_at=datetime('now')`
-  ).run(json.access_token, json.refresh_token, expiresAt, json.scope ?? null);
+     VALUES (1, $1, $2, $3, $4, NOW())
+     ON CONFLICT (id) DO UPDATE SET
+       access_token = excluded.access_token,
+       refresh_token = excluded.refresh_token,
+       expires_at = excluded.expires_at,
+       scope = excluded.scope,
+       updated_at = NOW()`,
+    [json.access_token, json.refresh_token, expiresAt, json.scope ?? null]
+  );
 }
 
-export function getStoredTokens(): TokenRow | undefined {
-  return db.prepare("SELECT * FROM canva_tokens WHERE id = 1").get() as TokenRow | undefined;
+export async function getStoredTokens(): Promise<TokenRow | undefined> {
+  return queryOne<TokenRow>("SELECT * FROM canva_tokens WHERE id = 1");
 }
 
-export function isConnected(): boolean {
-  return !!getStoredTokens();
+export async function isConnected(): Promise<boolean> {
+  return !!(await getStoredTokens());
 }
 
 async function refreshTokens(refreshToken: string) {
@@ -123,7 +124,7 @@ async function refreshTokens(refreshToken: string) {
 
 /** Returns a valid access token, refreshing it first if it's expired or close to it. */
 export async function getAccessToken(): Promise<string> {
-  const row = getStoredTokens();
+  const row = await getStoredTokens();
   if (!row) throw new Error("Canva is not connected yet. Visit Settings > Canva to connect.");
   const bufferMs = 60_000;
   if (Date.now() > row.expires_at - bufferMs) {

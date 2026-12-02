@@ -1,5 +1,5 @@
 import Link from "next/link";
-import db from "@/lib/db";
+import { queryAll } from "@/lib/db";
 
 interface Agent {
   id: number;
@@ -9,8 +9,8 @@ interface Agent {
   headshot_path: string | null;
 }
 
-export default function AgentsPage() {
-  const agents = db.prepare("SELECT * FROM agents ORDER BY name").all() as Agent[];
+export default async function AgentsPage() {
+  const agents = await queryAll<Agent>("SELECT * FROM agents ORDER BY name");
 
   return (
     <div>

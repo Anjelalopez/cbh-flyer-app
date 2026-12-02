@@ -1,11 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import db from "@/lib/db";
-import fs from "fs/promises";
-import path from "path";
+import { run } from "@/lib/db";
+import { putFile } from "@/lib/storage";
 import { PHOTO_SLOTS, PhotoFieldKey, aspectRatioFor } from "@/lib/template";
 import { computeCenteredCrop, cropAndResize, getImageDimensions } from "@/lib/crop";
-
-const PUBLIC_UPLOADS = path.join(process.cwd(), "public", "uploads", "listings");
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -16,9 +13,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!file || !slot || !PHOTO_SLOTS[slot]) {
     return NextResponse.json({ error: "A file and a valid slot name are required." }, { status: 400 });
   }
-
-  const dir = path.join(PUBLIC_UPLOADS, id);
-  await fs.mkdir(dir, { recursive: true });
 
   const buffer = Buffer.from(await file.arrayBuffer());
   const { width, height } = await getImageDimensions(buffer);
@@ -31,29 +25,28 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const outW = Math.round(slotDef.boxWidth * 2);
   const outH = Math.round(slotDef.boxHeight * 2);
 
-  const originalRelPath = `/uploads/listings/${id}/${slot}-original.jpg`;
-  const croppedRelPath = `/uploads/listings/${id}/${slot}-cropped.jpg`;
-
-  await fs.writeFile(path.join(PUBLIC_UPLOADS, id, `${slot}-original.jpg`), buffer);
+  const originalRef = await putFile(`listings/${id}/${slot}-original.jpg`, buffer, "image/jpeg");
   const croppedBuffer = await cropAndResize(buffer, autoBox, outW, outH);
-  await fs.writeFile(path.join(PUBLIC_UPLOADS, id, `${slot}-cropped.jpg`), croppedBuffer);
+  const croppedRef = await putFile(`listings/${id}/${slot}-cropped.jpg`, croppedBuffer, "image/jpeg");
 
-  db.prepare(
+  await run(
     `INSERT INTO listing_photos (listing_id, slot, original_path, cropped_path, crop_x, crop_y, crop_width, crop_height, auto_cropped)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
-     ON CONFLICT(listing_id, slot) DO UPDATE SET
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 1)
+     ON CONFLICT (listing_id, slot) DO UPDATE SET
        original_path=excluded.original_path,
        cropped_path=excluded.cropped_path,
        crop_x=excluded.crop_x, crop_y=excluded.crop_y,
        crop_width=excluded.crop_width, crop_height=excluded.crop_height,
        auto_cropped=1,
-       canva_asset_id=NULL`
-  ).run(id, slot, originalRelPath, croppedRelPath, autoBox.x, autoBox.y, autoBox.width, autoBox.height);
+       canva_asset_id=NULL`,
+    [id, slot, originalRef, croppedRef, autoBox.x, autoBox.y, autoBox.width, autoBox.height]
+  );
 
+  const cacheBusted = croppedRef.includes("?") ? `${croppedRef}&t=${Date.now()}` : `${croppedRef}?t=${Date.now()}`;
   return NextResponse.json({
     slot,
-    originalUrl: originalRelPath,
-    croppedUrl: croppedRelPath + `?t=${Date.now()}`,
+    originalUrl: originalRef,
+    croppedUrl: cacheBusted,
     imageWidth: width,
     imageHeight: height,
     cropBox: autoBox,

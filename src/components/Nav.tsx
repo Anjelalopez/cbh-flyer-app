@@ -6,6 +6,7 @@ const links = [
   { href: "/dashboard", label: "Dashboard" },
   { href: "/listings", label: "Listings" },
   { href: "/agents", label: "Agents" },
+  { href: "/flyers", label: "Flyers" },
   { href: "/settings/canva", label: "Canva connection" },
 ];
 

@@ -207,12 +207,17 @@ export async function autofillDesign(title: string, data: AutofillData) {
   throw new Error("Canva autofill job timed out");
 }
 
-export async function exportDesignAsImage(designId: string): Promise<string> {
+/**
+ * Export a design in a given format and return the resulting (expiring)
+ * download URL. "png" is used for the shareable preview/web image; "pdf"
+ * is used for a print-quality copy.
+ */
+export async function exportDesign(designId: string, format: "png" | "pdf" = "png"): Promise<string> {
   const job = await canvaFetch(`/exports`, {
     method: "POST",
     body: JSON.stringify({
       design_id: designId,
-      format: { type: "png" },
+      format: format === "pdf" ? { type: "pdf" } : { type: "png" },
     }),
   });
   const jobId = job.job.id;
@@ -228,3 +233,6 @@ export async function exportDesignAsImage(designId: string): Promise<string> {
   }
   throw new Error("Canva export job timed out");
 }
+
+/** Back-compat alias used by earlier code paths. */
+export const exportDesignAsImage = (designId: string) => exportDesign(designId, "png");

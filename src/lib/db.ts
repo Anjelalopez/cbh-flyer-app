@@ -103,6 +103,44 @@ CREATE TABLE IF NOT EXISTS listing_photos (
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_listing_photo_slot ON listing_photos(listing_id, slot);
+
+-- Added for agent spotlight flyers, birthday/anniversary/welcome automation.
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS birthday DATE;
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS hire_date DATE;
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS bio TEXT;
+ALTER TABLE agents ADD COLUMN IF NOT EXISTS welcome_flyer_done BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Added for sale-congratulations automation.
+ALTER TABLE listings ADD COLUMN IF NOT EXISTS sold_at TIMESTAMPTZ;
+
+-- Recurring company dates (holidays, etc.) that can trigger a company promo flyer.
+CREATE TABLE IF NOT EXISTS company_events (
+  id SERIAL PRIMARY KEY,
+  name TEXT NOT NULL,
+  month INTEGER NOT NULL CHECK (month BETWEEN 1 AND 12),
+  day INTEGER NOT NULL CHECK (day BETWEEN 1 AND 31),
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- A unified library for every flyer in the system, whether it was generated
+-- through a Canva template or uploaded by hand. Every flyer -- auto-generated
+-- or manually uploaded -- goes through this table so there is one place to
+-- review, approve, download (image) and print (PDF) any flyer.
+CREATE TABLE IF NOT EXISTS flyers (
+  id SERIAL PRIMARY KEY,
+  flyer_type TEXT NOT NULL, -- listing | agent_spotlight | company_promo | team_promo | birthday | anniversary | welcome | holiday | sale_congrats | custom
+  title TEXT NOT NULL,
+  subject_type TEXT, -- agent | listing | company | team (nullable for fully custom uploads)
+  subject_id INTEGER, -- agents.id or listings.id, depending on subject_type
+  source TEXT NOT NULL DEFAULT 'uploaded', -- 'generated' (via Canva) or 'uploaded' (manual file)
+  status TEXT NOT NULL DEFAULT 'approved', -- 'pending_review' or 'approved'
+  canva_design_id TEXT,
+  image_path TEXT, -- shareable PNG/JPG, for downloading/posting to private groups
+  pdf_path TEXT, -- print-quality PDF
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  approved_at TIMESTAMPTZ
+);
 `;
 
 function ensureSchema(): Promise<void> {

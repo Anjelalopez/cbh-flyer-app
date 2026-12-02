@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { queryAll, queryOne, run } from "@/lib/db";
 import QRCode from "qrcode";
-import { uploadAsset, autofillDesign, exportDesignAsImage, AutofillData, isConnected } from "@/lib/canva";
+import { uploadAsset, autofillDesign, exportDesign, AutofillData, isConnected } from "@/lib/canva";
 import { getFile, putFile } from "@/lib/storage";
 
 interface ListingRow {
@@ -109,17 +109,41 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
   }
 
   const design = await autofillDesign(`${listing.address} Flyer`, data);
-  const exportUrl = await exportDesignAsImage(design.id);
 
-  // Download the export so we have a permanent copy (Canva's export URLs expire).
-  const imgRes = await fetch(exportUrl);
-  const imgBuffer = Buffer.from(await imgRes.arrayBuffer());
+  // Download both a shareable image and a print-quality PDF so we have a
+  // permanent copy (Canva's export URLs expire).
+  const pngUrl = await exportDesign(design.id, "png");
+  const imgBuffer = Buffer.from(await (await fetch(pngUrl)).arrayBuffer());
   const flyerRef = await putFile(`listings/${id}/flyer.png`, imgBuffer, "image/png");
+
+  const pdfUrl = await exportDesign(design.id, "pdf");
+  const pdfBuffer = Buffer.from(await (await fetch(pdfUrl)).arrayBuffer());
+  const pdfRef = await putFile(`listings/${id}/flyer.pdf`, pdfBuffer, "application/pdf");
 
   await run(
     "UPDATE listings SET canva_design_id=$1, canva_export_url=$2, last_generated_at=NOW() WHERE id=$3",
     [design.id, flyerRef, id]
   );
+
+  // Keep this listing's flyer up to date in the shared Flyers library too.
+  const existing = await queryOne<{ id: number }>(
+    "SELECT id FROM flyers WHERE flyer_type = 'listing' AND subject_type = 'listing' AND subject_id = $1",
+    [id]
+  );
+  if (existing) {
+    await run(
+      `UPDATE flyers SET title=$1, source='generated', status='approved', canva_design_id=$2,
+         image_path=$3, pdf_path=$4, approved_at=NOW()
+       WHERE id=$5`,
+      [`${listing.address} Flyer`, design.id, flyerRef, pdfRef, existing.id]
+    );
+  } else {
+    await run(
+      `INSERT INTO flyers (flyer_type, title, subject_type, subject_id, source, status, canva_design_id, image_path, pdf_path, approved_at)
+       VALUES ('listing', $1, 'listing', $2, 'generated', 'approved', $3, $4, $5, NOW())`,
+      [`${listing.address} Flyer`, id, design.id, flyerRef, pdfRef]
+    );
+  }
 
   const cacheBusted = flyerRef.includes("?") ? `${flyerRef}&t=${Date.now()}` : `${flyerRef}?t=${Date.now()}`;
   return NextResponse.json({
